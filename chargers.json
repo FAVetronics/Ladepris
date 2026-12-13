@@ -4,7 +4,7 @@
 "circlek": {
 "date": "2026-11-09",
 "error": "<HTTPError 403: 'Forbidden'>",
-"failing_since": "2026-12-13",
+"failing_since": "2026-11-27",
 "lyn": 4.39,
 "note": "Listepris for lynladning",
 "source": "https://www.circlek.dk/priser"
