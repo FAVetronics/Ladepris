@@ -14,6 +14,8 @@
   .hero .lbl{color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
   .hero .name{font-size:28px;font-weight:700;margin:4px 0}
   .hero .sub{color:var(--dim);font-size:14px}
+  a.opt{color:inherit;text-decoration:none}
+  .opt .map{color:#7fb0ff;font-weight:400;font-size:13px;white-space:nowrap}
   .opt{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px;border:2px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
   .opt.best{border-color:var(--win)}
   .opt .t{font-weight:600}
@@ -157,11 +159,39 @@ function priceFor(site, P){
   return {p:o[cls], note:`OK vejledende pris for ${names[cls]} (${why}), ${dmy(o.date)} – kan afvige på lokationen.`+stale(o)};
 }
 
+/* Vejafstand: de 5 nærmeste pr. operatør efter luftlinje sendes i ÉT kald til en OSRM
+   'table'-tjeneste (målt 2026-12-13: begge svarer korrekt og tillader CORS). Din position
+   sendes hertil. Fejler begge, bruges luftlinje og det står på kortet. */
+const ROUTERS = [
+  "https://routing.openstreetmap.de/routed-car/table/v1/driving/",
+  "https://router.project-osrm.org/table/v1/driving/"
+];
+const CANDIDATES = 5;
+async function roadTable(pos, sites){
+  const coords = [pos, ...sites].map(p=>`${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+  for(const base of ROUTERS){
+    try{
+      const d = await getJSON(base+coords+"?sources=0&annotations=distance,duration", {}, 10000);
+      if(d.code!=="Ok" || !d.distances) throw new Error("svar: "+d.code);
+      return sites.map((_,i)=>({m:d.distances[0][i+1], s:d.durations[0][i+1]}));
+    }catch(e){ /* næste router; fejlen står allerede i loggen */ }
+  }
+  return null;
+}
 async function nearestChargers(pos){
   const d = await loadData();
+  const cand = [];
+  for(const op of Object.keys(OPS))
+    cand.push(...d.sites.filter(s=>s.op===op).map(s=>({...s,km:distKm(pos,s)}))
+                        .sort((a,b)=>a.km-b.km).slice(0,CANDIDATES));
+  const road = await roadTable(pos, cand);
+  if(road){
+    cand.forEach((c,i)=>{ if(road[i].m!=null){ c.roadKm=road[i].m/1000; c.roadMin=road[i].s/60; } });
+    log("Vejafstand beregnet for "+cand.length+" ladere");
+  }else err("Vejafstand kunne ikke beregnes – viser nærmeste i luftlinje");
   const out=[];
   for(const op of Object.keys(OPS)){
-    const near = d.sites.filter(s=>s.op===op).map(s=>({...s,km:distKm(pos,s)})).sort((a,b)=>a.km-b.km)[0];
+    const near = cand.filter(c=>c.op===op).sort((a,b)=>(a.roadKm??Infinity)-(b.roadKm??Infinity) || a.km-b.km)[0];
     if(near) out.push({...near, ...priceFor(near,d.prices)});
   }
   return out;
@@ -217,8 +247,10 @@ function render(home, chargers, pos){
   const opts=[];
   if(home) opts.push({key:"home",t:"Hjemme",d:home.prodName+" · "+home.supName,p:home.avg});
   for(const c of chargers||[]) opts.push({key:c.op, t:`${OPS[c.op]} · ${c.name}`,
-      d:`${kr(c.km)} km væk`+(c.kw!=null?` · ${Math.round(c.kw)} kW`:"")+(c.stalls?` · ${c.stalls} ladepunkter`:""),
-      p:c.p, warn:c.note});
+      d:(c.roadKm!=null?`${kr(c.roadKm)} km ad vej · ${Math.round(c.roadMin)} min`:`${kr(c.km)} km i luftlinje`)
+        +(c.kw!=null?` · ${Math.round(c.kw)} kW`:"")+(c.stalls?` · ${c.stalls} ladepunkter`:""),
+      p:c.p, warn:c.note,
+      href:`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lon}&travelmode=driving`});
   const priced = opts.filter(o=>o.p!=null).sort((a,b)=>a.p-b.p);
   opts.sort((a,b)=>(a.p??Infinity)-(b.p??Infinity));
   const best = priced.length>1 ? priced[0] : null;
@@ -229,9 +261,12 @@ function render(home, chargers, pos){
     $("hero").innerHTML = `<div class="lbl">Kan ikke sammenligne endnu</div>
       <div class="sub">${!home?"Hjemmeprisen mangler.":"Venter på ladere."}</div>`;
   }
-  $("opts").innerHTML = opts.map(o=>`<div class="opt ${o===best?"best":""}">
-     <div><div class="t">${o.t}</div><div class="d">${o.d}</div>${o.warn?`<div class="warn">${o.warn}</div>`:""}</div>
-     <div class="p">${o.p==null?"–":kr(o.p)}<small>kr/kWh</small></div></div>`).join("");
+  // Ladere er links, der åbner ruten i kortappen (Google Maps); hjemme er ikke et link
+  $("opts").innerHTML = opts.map(o=>{
+    const tag = o.href ? `a href="${o.href}" target="_blank" rel="noopener"` : "div";
+    return `<${tag} class="opt ${o===best?"best":""}">
+     <div><div class="t">${o.t}${o.href?' <span class="map">kort ›</span>':""}</div><div class="d">${o.d}</div>${o.warn?`<div class="warn">${o.warn}</div>`:""}</div>
+     <div class="p">${o.p==null?"–":kr(o.p)}<small>kr/kWh</small></div></${o.href?"a":"div"}>`; }).join("");
   if(home) $("qt").innerHTML = home.rows.map(r=>`<tr><td>${r.t.toLocaleTimeString("da-DK",{hour:"2-digit",minute:"2-digit"})}
      (${Math.round(r.min)} min)</td><td>${kr(r.v)} kr/kWh</td></tr>`).join("");
   $("upd").textContent = "Opdateret "+new Date().toLocaleTimeString("da-DK")+(pos?` · GPS ${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)}`:"");
