@@ -1,26 +1,27 @@
-"""Måling: hvor henter suc-tracker.eu sine Tesla-priser fra? Skriver kun til loggen."""
-import re, urllib.request, urllib.error, urllib.parse
-BASE = "https://suc-tracker.eu/"
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36"}
+"""Måling: struktur af suc-tracker.eu/data/europe.json + hvordan appen tolker felterne."""
+import json, re, urllib.request
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36", "Accept": "application/json"}
 def get(u):
-    try:
-        r = urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60)
-        return r.status, r.headers.get("content-type"), r.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.headers.get("content-type"), e.read()
-code, ct, html = get(BASE); html = html.decode("utf-8", "replace")
-print("forside:", code, ct, len(html)); print(html[:1500])
-scripts = set(re.findall(r'<script[^>]+src="([^"]+)"', html)) | set(re.findall(r'href="([^"]+\.js)"', html))
-print("\nscripts:", scripts)
-seen = set()
-for s in scripts:
-    u = urllib.parse.urljoin(BASE, s)
-    code, ct, js = get(u); js = js.decode("utf-8", "replace")
-    print(f"\n### {u} {code} {len(js)} bytes")
-    for m in sorted(set(re.findall(r'["\'`](https?://[^"\'`\s]{6,200})["\'`]', js))): print("  url:", m)
-    for m in sorted(set(re.findall(r'["\'`](/(?:api|data|v\d)[^"\'`\s]{0,150})["\'`]', js))): print("  path:", m)
-    for kw in ("fetch(", "supabase", "firebase", "member", "nonMember", "non_member", "tou", "Denmark", "DK"):
-        for m in list(re.finditer(re.escape(kw), js))[:3]:
-            print(f"  [{kw}]", js[max(0, m.start()-150):m.end()+150].replace("\n", " "))
-for p in ("robots.txt", "sitemap.xml", "api", "api/sites", "data.json", "prices.json"):
-    code, ct, b = get(BASE + p); print(f"\n/{p}: {code} {ct} {b[:300]!r}")
+    r = urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60)
+    print(u, r.status, r.headers.get("content-type"), r.headers.get("last-modified"),
+          "CORS:", r.headers.get("access-control-allow-origin"))
+    return r.read()
+b = get("https://suc-tracker.eu/data/europe.json"); print(len(b), "bytes")
+d = json.loads(b)
+def shape(x, depth=0):
+    if isinstance(x, dict): return {k: shape(v, depth+1) if depth < 2 else type(v).__name__ for k, v in list(x.items())[:25]}
+    if isinstance(x, list): return [f"list[{len(x)}]", shape(x[0], depth+1) if x else None]
+    return type(x).__name__
+print("FORM:", json.dumps(shape(d), ensure_ascii=False)[:3000])
+# find danske stationer
+blob = json.dumps(d, ensure_ascii=False)
+items = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list) and len(v) > 100), [])
+dk = [s for s in items if "Denmark" in json.dumps(s, ensure_ascii=False) or '"DK"' in json.dumps(s)]
+print("stationer i alt:", len(items), " danske:", len(dk))
+for s in [x for x in dk if "Ikast" in json.dumps(x, ensure_ascii=False)][:1] + dk[:2]:
+    print("\nDANSK EKSEMPEL:", json.dumps(s, ensure_ascii=False)[:4000])
+print("\nmeta (ikke-liste felter):", {k: v for k, v in (d.items() if isinstance(d, dict) else []) if not isinstance(v, list)})
+js = urllib.request.urlopen(urllib.request.Request("https://suc-tracker.eu/assets/index-B8eC-q2B.js", headers=UA)).read().decode()
+for kw in ("member", "Member", "nonTesla", "non-Tesla", "tou", "TOU", "idle", "congestion", "priceBook", "pricing", "kwh", "kWh"):
+    for m in list(re.finditer(re.escape(kw), js))[:2]:
+        print(f"\n[{kw}]", js[max(0, m.start()-200):m.end()+200].replace("\n", " "))
