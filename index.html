@@ -15,6 +15,7 @@
   .hero .name{font-size:28px;font-weight:700;margin:4px 0}
   .hero .sub{color:var(--dim);font-size:14px}
   a.opt{color:inherit;text-decoration:none}
+  .hint{font-size:13px;color:var(--dim);margin-top:6px}
   .opt .map{color:#7fb0ff;font-weight:400;font-size:13px;white-space:nowrap}
   .opt{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px;border:2px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
   .opt.best{border-color:var(--win)}
@@ -50,6 +51,7 @@
 <details><summary>Indstillinger</summary>
   <label>Tesla-pris aflæst i Tesla-appen (kr/kWh, inkl. moms)</label>
   <input id="sTesla" type="number" step="0.01" inputmode="decimal" placeholder="ikke indtastet">
+  <div class="hint">Aktuelle Tesla-priser pr. station: <a href="https://suc-tracker.eu/" target="_blank" rel="noopener">suc-tracker.eu</a></div>
   <label>Netselskab-søgning (hjemmeadresse, lat,lon)</label>
   <input id="sHome" type="text">
   <label>Elprodukt (regex på "Selskab - Produkt")</label>
