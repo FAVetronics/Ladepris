@@ -3,7 +3,7 @@
 Kilder (alle verificeret 2026-11-10):
   Tesla-lokationer : supercharge.info  /service/supercharge/allSites
   OK/Circle K-lok. : OpenStreetMap via Overpass (amenity=charging_station, operator/brand)
-  Circle K-pris    : circlek.dk/priser  – rækken "El-Lynlader" (listepris inkl. moms + dato)
+  Circle K-pris    : circlek.dk/opladning/pris – rækken "El-Lynlader" (listepris inkl. moms + dato)
   OK-priser        : ok.dk ladestander-priser – vejledende pr. ladertype (inkl. moms + dato)
 Fejler en kilde eller ser data forkert ud, stopper scriptet, og den gamle fil bevares.
 """
@@ -82,6 +82,15 @@ if osm is None:
     if not previous: die("ingen Overpass-server svarede, og der er ingen tidligere lokationer")
     others = [x for x in previous["sites"] if x["op"] in ("circlek", "ok")]
     print("Overpass utilgængelig – genbruger forrige OK/Circle K-lokationer")
+# Overpass har leveret ufuldstændige svar (2026-12-13: 103/291 mod 120/410 en time senere).
+# Falder et antal mere end 10 % i forhold til forrige byg, bruges forrige lokationer.
+if osm is not None and previous:
+    for op in ("circlek", "ok"):
+        new_n = sum(o["op"] == op for o in others)
+        old_n = sum(x["op"] == op for x in previous["sites"])
+        if new_n < 0.9 * old_n:
+            print(f"ADVARSEL: {op} {new_n} mod forrige {old_n} – Overpass-svaret ser ufuldstændigt ud, genbruger forrige")
+            others = [o for o in others if o["op"] != op] + [x for x in previous["sites"] if x["op"] == op]
 n_ck = sum(o["op"] == "circlek" for o in others); n_ok = len(others) - n_ck
 print(f"OSM: Circle K {n_ck}, OK {n_ok}")
 if n_ck < 50 or n_ok < 200: die("for få OSM-lokationer")
