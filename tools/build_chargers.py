@@ -90,10 +90,10 @@ if n_ck < 50 or n_ok < 200: die("for få OSM-lokationer")
 # Hver kilde hentes for sig. Fejler én (fx circlek.dk svarer 403 siden 2026-11-27), beholdes
 # den sidst kendte pris med sin egen dato + "error"/"failing_since", og resten opdateres alligevel.
 def circlek_price():
-    ck = text(get("https://www.circlek.dk/priser").decode("utf-8", "replace"))
+    ck = text(get("https://www.circlek.dk/opladning/pris").decode("utf-8", "replace"))
     m = re.search(r"El-Lynlader\s+Pris inkl\. moms:\s*([\d,]+)\s+Dato:\s*(\d{4}-\d{2}-\d{2})", ck)
     if not m: raise ValueError("El-Lynlader-rækken ikke fundet på siden")
-    return {"lyn": num(m.group(1)), "date": m.group(2), "source": "https://www.circlek.dk/priser",
+    return {"lyn": num(m.group(1)), "date": m.group(2), "source": "https://www.circlek.dk/opladning/pris",
             "note": "Listepris for lynladning"}
 
 def ok_price():
