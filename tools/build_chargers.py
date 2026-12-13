@@ -87,29 +87,49 @@ print(f"OSM: Circle K {n_ck}, OK {n_ok}")
 if n_ck < 50 or n_ok < 200: die("for få OSM-lokationer")
 
 # ---------- Priser ----------
-ck = text(get("https://www.circlek.dk/priser").decode("utf-8", "replace"))
-m = re.search(r"El-Lynlader\s+Pris inkl\. moms:\s*([\d,]+)\s+Dato:\s*(\d{4}-\d{2}-\d{2})", ck)
-if not m: die("Circle K-pris ikke fundet på circlek.dk/priser")
-ck_price = {"lyn": num(m.group(1)), "date": m.group(2), "source": "https://www.circlek.dk/priser",
+# Hver kilde hentes for sig. Fejler én (fx circlek.dk svarer 403 siden 2026-11-27), beholdes
+# den sidst kendte pris med sin egen dato + "error"/"failing_since", og resten opdateres alligevel.
+def circlek_price():
+    ck = text(get("https://www.circlek.dk/priser").decode("utf-8", "replace"))
+    m = re.search(r"El-Lynlader\s+Pris inkl\. moms:\s*([\d,]+)\s+Dato:\s*(\d{4}-\d{2}-\d{2})", ck)
+    if not m: raise ValueError("El-Lynlader-rækken ikke fundet på siden")
+    return {"lyn": num(m.group(1)), "date": m.group(2), "source": "https://www.circlek.dk/priser",
             "note": "Listepris for lynladning"}
-print("Circle K:", ck_price)
 
-okt = text(get("https://www.ok.dk/privat/produkter/opladning/ude/ladestander-priser").decode("utf-8", "replace"))
-okp = {}
-for cls, key in (("Normallader", "normal"), ("Hurtiglader", "hurtig"), ("Lynlader", "lyn")):
-    m = re.search(cls + r" \([^)]*\) ([\d,]+) kr\./kWh", okt)
-    if not m: die(f"OK-pris for {cls} ikke fundet")
-    okp[key] = num(m.group(1))
-m = re.search(r"gældende d\. (\d{2})\.(\d{2})\.(\d{4})", okt)
-if not m: die("OK-prisdato ikke fundet")
-ok_price = {**okp, "date": f"{m.group(3)}-{m.group(2)}-{m.group(1)}",
+def ok_price():
+    okt = text(get("https://www.ok.dk/privat/produkter/opladning/ude/ladestander-priser").decode("utf-8", "replace"))
+    okp = {}
+    for cls, key in (("Normallader", "normal"), ("Hurtiglader", "hurtig"), ("Lynlader", "lyn")):
+        m = re.search(cls + r" \([^)]*\) ([\d,]+) kr\./kWh", okt)
+        if not m: raise ValueError(f"pris for {cls} ikke fundet")
+        okp[key] = num(m.group(1))
+    m = re.search(r"gældende d\. (\d{2})\.(\d{2})\.(\d{4})", okt)
+    if not m: raise ValueError("prisdato ikke fundet")
+    return {**okp, "date": f"{m.group(3)}-{m.group(2)}-{m.group(1)}",
             "source": "https://www.ok.dk/privat/produkter/opladning/ude/ladestander-priser",
             "note": "Vejledende pris; kan afvige for enkelte lokationer"}
-print("OK:", ok_price)
-for v in [ck_price["lyn"], *okp.values()]:
-    if not 1 < v < 10: die(f"urimelig pris {v}")
 
-out = {"prices": {"circlek": ck_price, "ok": ok_price},
+prices = {}
+today = datetime.now(timezone.utc).date().isoformat()
+for key, fn in (("circlek", circlek_price), ("ok", ok_price)):
+    try:
+        p = fn()
+        for k, v in p.items():
+            if isinstance(v, float) and not 1 < v < 10: raise ValueError(f"urimelig pris {k}={v}")
+        prices[key] = p
+        print(f"{key}:", p)
+    except Exception as e:
+        prev = (previous or {}).get("prices", {}).get(key)
+        if not prev: die(f"{key}-pris kunne ikke hentes ({e!r}) og der er ingen tidligere pris")
+        kept = {k: v for k, v in prev.items() if k not in ("error", "failing_since")}
+        kept["error"] = repr(e)[:200]
+        kept["failing_since"] = prev.get("failing_since", today)
+        prices[key] = kept
+        print(f"ADVARSEL {key}: {e!r} – beholder pris fra {prev.get('date')} (fejlet siden {kept['failing_since']})")
+if all("error" in p for p in prices.values()):
+    die("ingen priskilder kunne hentes")
+
+out = {"prices": prices,
        "sources": {"tesla": TESLA_URL, "osm": "© OpenStreetMap-bidragydere (ODbL)"},
        "sites": sorted(tesla + others, key=lambda s: (s["op"], s["name"] or "", s["lat"]))}
 old = dict(previous) if previous else None

@@ -132,6 +132,8 @@ async function loadData(){
   return dataCache = d;
 }
 const dmy = iso => iso ? iso.split("-").reverse().join(".") : "?";
+// Kilden kunne ikke hentes ved seneste byg – prisen er den sidst kendte
+const stale = pr => pr.error ? ` ADVARSEL: prisen kunne ikke hentes ved seneste opdatering (fejler siden ${dmy(pr.failing_since)}); dette er sidst kendte pris.` : "";
 
 // Pris for en lokation – kun ud fra offentliggjorte tal; ukendt => null med forklaring
 function priceFor(site, P){
@@ -144,7 +146,7 @@ function priceFor(site, P){
     const c=P.circlek;
     if(site.dc!==true && site.kw!=null && site.kw<50)
       return {p:null, note:`Circle K offentliggør kun lynladerpris; denne lader er ${Math.round(site.kw)} kW.`};
-    return {p:c.lyn, note:`Circle K listepris for lynladning, ${dmy(c.date)} (circlek.dk).`};
+    return {p:c.lyn, note:`Circle K listepris for lynladning, ${dmy(c.date)} (circlek.dk).`+stale(c)};
   }
   // OK: vejledende pris pr. ladertype, bestemt af effekten i OpenStreetMap
   const o=P.ok; let cls=null, why="";
@@ -152,7 +154,7 @@ function priceFor(site, P){
   else if(site.dc!==true){ cls="normal"; why="AC, effekt ikke angivet"; }
   const names={normal:"normallader (3,7-22 kW)",hurtig:"hurtiglader (23-99 kW)",lyn:"lynlader (100+ kW)"};
   if(!cls) return {p:null, note:`DC-lader uden angivet effekt – OK-pris er ${kr(o.hurtig)} (23-99 kW) eller ${kr(o.lyn)} (100+ kW).`};
-  return {p:o[cls], note:`OK vejledende pris for ${names[cls]} (${why}), ${dmy(o.date)} – kan afvige på lokationen.`};
+  return {p:o[cls], note:`OK vejledende pris for ${names[cls]} (${why}), ${dmy(o.date)} – kan afvige på lokationen.`+stale(o)};
 }
 
 async function nearestChargers(pos){
