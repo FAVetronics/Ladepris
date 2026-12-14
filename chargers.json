@@ -1,5 +1,5 @@
 {
-"built": "2026-12-13T09:11:12+00:00",
+"built": "2026-12-14T05:46:45+00:00",
 "prices": {
 "circlek": {
 "date": "2026-12-08",
@@ -8,7 +8,7 @@
 "source": "https://www.circlek.dk/opladning/pris"
 },
 "ok": {
-"date": "2026-12-13",
+"date": "2026-12-14",
 "hurtig": 5.09,
 "lyn": 5.29,
 "normal": 4.89,
