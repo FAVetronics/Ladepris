@@ -1,5 +1,5 @@
 {
-"built": "2026-12-16T09:55:11+00:00",
+"built": "2026-12-16T20:01:12+00:00",
 "prices": {
 "circlek": {
 "date": "2026-12-08",
@@ -5350,6 +5350,15 @@
 "lat": 55.465738,
 "lon": 8.443943,
 "name": "Esbjerg, Denmark",
+"op": "tesla",
+"stalls": 12
+},
+{
+"dc": true,
+"kw": 250,
+"lat": 55.099729,
+"lon": 10.24363,
+"name": "Faaborg, Denmark",
 "op": "tesla",
 "stalls": 12
 },
